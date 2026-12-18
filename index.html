@@ -1,0 +1,915 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>Twinkle Twinkle Little Star - 互动课堂游戏</title>
+<style>
+  * { box-sizing: border-box; user-select: none; -webkit-user-select: none; }
+  html, body {
+    margin: 0; width: 100%; height: 100%; overflow: hidden;
+    font-family: "Comic Sans MS", "PingFang SC", "Microsoft YaHei", sans-serif;
+    background: radial-gradient(circle at 50% 30%, #1b2a6b 0%, #0a1033 65%, #04061a 100%);
+    color: #fff; touch-action: none;
+  }
+  #game { position: relative; width: 100%; height: 100%; overflow: hidden; }
+
+  .bg-star {
+    position: absolute; border-radius: 50%; background: #fff; opacity: .6;
+    animation: twinkleBg 2.5s infinite alternate;
+  }
+  @keyframes twinkleBg { from { opacity: .2; transform: scale(.8);} to { opacity: .9; transform: scale(1.2);} }
+
+  #prompt {
+    position: absolute; top: 12px; left: 50%; transform: translateX(-50%);
+    width: 92%; text-align: center; z-index: 40;
+    font-size: clamp(16px, 2.6vw, 26px); font-weight: bold; color: #9fe8ff;
+    background: rgba(255,255,255,.08); padding: 8px 18px; border-radius: 99px;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    pointer-events: none;
+  }
+  #lyricBox {
+    position: absolute; top: 58px; left: 50%; transform: translateX(-50%);
+    width: 94%; text-align: center; font-size: clamp(18px, 3.4vw, 34px);
+    font-weight: bold; letter-spacing: 1px; z-index: 40;
+    text-shadow: 0 0 12px rgba(255, 220, 80, .8);
+    pointer-events: none;
+  }
+  .word { opacity: .25; display: inline-block; margin: 0 3px; transition: all .25s; }
+  .word.lit { opacity: 1; color: #ffe45e; transform: scale(1.1); }
+
+  #actLayer {
+    position: absolute; left: 0; right: 0; top: 0; bottom: 108px; z-index: 5;
+  }
+
+  #nav {
+    position: absolute; left: 0; right: 0; bottom: 0; z-index: 100;
+    background: rgba(4,8,30,.9); backdrop-filter: blur(6px);
+    border-top: 1px solid rgba(255,255,255,.15);
+    padding: 8px 10px 10px; display: flex; flex-direction: column; gap: 6px;
+  }
+  #progress { font-size: 14px; text-align: center; color: #9fe8ff; }
+  .nav-btns { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+  .nav-btns button {
+    font-size: clamp(13px, 1.8vw, 18px); font-weight: bold;
+    padding: 8px 14px; border-radius: 99px; cursor: pointer;
+    border: 2px solid rgba(255,255,255,.35);
+    background: rgba(255,255,255,.1); color: #fff;
+  }
+  .nav-btns button:disabled { opacity: .35; cursor: not-allowed; }
+  #btnFull {
+    background: linear-gradient(135deg, #ffcf33, #ff8a00);
+    color: #3b1f00; border-color: #fff;
+  }
+  #btnFull:disabled {
+    background: rgba(255,255,255,.08); color: #aaa;
+  }
+
+  .star-item {
+    position: absolute; width: clamp(64px, 9vw, 90px); height: clamp(64px, 9vw, 90px);
+    font-size: clamp(48px, 7vw, 72px); line-height: 1;
+    display: flex; align-items: center; justify-content: center;
+    cursor: pointer; z-index: 10; transform: translate(-50%, -50%);
+    transition: filter .2s, transform .2s;
+    filter: drop-shadow(0 0 10px #ffd93b);
+  }
+  .star-item.dim { filter: grayscale(1) brightness(.55); font-size: clamp(40px, 5vw, 56px); }
+  .star-item.pulse { animation: pulseStar .9s infinite alternate; }
+  @keyframes pulseStar {
+    from { transform: translate(-50%,-50%) scale(1); filter: drop-shadow(0 0 8px #ffd93b);}
+    to { transform: translate(-50%,-50%) scale(1.18); filter: drop-shadow(0 0 26px #fff176);}
+  }
+  .star-item.wobble { animation: wobble .3s; }
+  @keyframes wobble {
+    0%,100% { transform: translate(-50%,-50%) rotate(0);}
+    25% { transform: translate(-50%,-50%) rotate(-12deg);}
+    75% { transform: translate(-50%,-50%) rotate(12deg);}
+  }
+  .qmark {
+    position: absolute; right: -4px; top: -6px;
+    font-size: clamp(22px, 3vw, 32px); text-shadow: 0 0 8px #fff;
+  }
+
+  .complete-card {
+    position: absolute; left: 50%; top: 46%; transform: translate(-50%, -50%);
+    background: rgba(255,255,255,.1); border: 3px solid rgba(255,255,255,.35);
+    border-radius: 28px; padding: 24px 28px; text-align: center;
+    max-width: 86%; z-index: 30; backdrop-filter: blur(6px);
+  }
+  .complete-card .big {
+    font-size: clamp(26px, 4vw, 42px); font-weight: bold; color: #ffe45e;
+    text-shadow: 0 0 16px rgba(255,220,80,.8);
+  }
+  .complete-card .line { font-size: clamp(18px, 2.8vw, 28px); margin: 12px 0; color: #fff; }
+  .complete-card .hint { font-size: clamp(14px, 2vw, 18px); color: #9fe8ff; }
+
+  /* 第三幕：上下拖动星星 */
+  #ground {
+    position: absolute; left: 50%; bottom: -8%; transform: translateX(-50%);
+    width: 64%; height: 34%; border-radius: 50%;
+    background: radial-gradient(circle at 35% 30%, #58c9ff, #1f7ae0 55%, #0b3d91);
+    box-shadow: 0 0 40px #3fa9f5; z-index: 1; pointer-events: none; opacity: .9;
+  }
+  #flyStar {
+    position: absolute; width: clamp(70px, 10vw, 100px); height: clamp(70px, 10vw, 100px);
+    font-size: clamp(54px, 8vw, 84px); line-height: 1;
+    display: flex; align-items: center; justify-content: center;
+    cursor: grab; z-index: 15; transform: translate(-50%, -50%);
+    filter: drop-shadow(0 0 18px #ffe45e); touch-action: none;
+  }
+  #volMeter {
+    position: absolute; bottom: 12px; left: 50%; transform: translateX(-50%);
+    width: min(420px, 72%); height: 24px; border-radius: 99px;
+    background: rgba(255,255,255,.12); border: 2px solid rgba(255,255,255,.35);
+    overflow: hidden; z-index: 20;
+  }
+  #volFill {
+    height: 100%; width: 8%;
+    background: linear-gradient(90deg, #5fd6ff, #ffe45e, #ff7b7b);
+    transition: width .08s linear;
+  }
+  #volLabel {
+    position: absolute; bottom: 40px; left: 50%; transform: translateX(-50%);
+    font-size: clamp(16px, 2.4vw, 24px); font-weight: bold; z-index: 20;
+    color: #9fe8ff; white-space: nowrap;
+  }
+
+  /* 第四幕：瘦长钻石拼图 */
+  .diamond-wrap {
+    position: absolute; left: 50%; top: 44%; transform: translate(-50%, -50%);
+    width: min(210px, 42vw); aspect-ratio: 160 / 260; z-index: 8;
+    pointer-events: none; transition: filter .5s;
+  }
+  .diamond-svg { width: 100%; height: 100%; overflow: visible; display: block; }
+  .diamond-outline {
+    fill: none; stroke: rgba(255,255,255,.65); stroke-width: 2;
+    stroke-dasharray: 6 6; pointer-events: none;
+  }
+  .slot { transition: fill .25s, stroke .25s; pointer-events: none; }
+  .slot.placed { stroke: #fff; stroke-width: 2; }
+  .diamond-wrap.complete {
+    filter: drop-shadow(0 0 18px #fff) drop-shadow(0 0 44px #ffe45e);
+  }
+  .diamond-piece {
+    position: absolute; cursor: grab; z-index: 20; touch-action: none;
+    filter: drop-shadow(0 0 10px rgba(255,255,255,.8));
+  }
+  .diamond-piece svg { width: 100%; height: 100%; overflow: visible; display: block; }
+  .diamond-piece:active { cursor: grabbing; }
+
+  .spark {
+    position: absolute; pointer-events: none; font-size: 28px; z-index: 60;
+    animation: sparkFly .8s ease-out forwards;
+  }
+  @keyframes sparkFly {
+    from { opacity: 1; transform: translate(0,0) scale(1);}
+    to { opacity: 0; transform: translate(var(--dx), var(--dy)) scale(1.8);}
+  }
+</style>
+</head>
+<body>
+<div id="game">
+  <div id="prompt"></div>
+  <div id="lyricBox"></div>
+  <div id="actLayer"></div>
+
+  <div id="nav">
+    <div id="progress"></div>
+    <div class="nav-btns">
+      <button id="btnPrev">⬅ 上一幕</button>
+      <button id="btnNext">下一幕 ➡</button>
+      <button id="btnLoop">🔄 循环本幕</button>
+      <button id="btnReset">↺ 重置全部</button>
+      <button id="btnFull" disabled>🔒 完成全部环节后播放完整歌曲</button>
+    </div>
+  </div>
+</div>
+
+<script>
+/* ================= 基础元素 ================= */
+const game = document.getElementById('game');
+const actLayer = document.getElementById('actLayer');
+const promptEl = document.getElementById('prompt');
+const lyricBox = document.getElementById('lyricBox');
+const btnPrev = document.getElementById('btnPrev');
+const btnNext = document.getElementById('btnNext');
+const btnLoop = document.getElementById('btnLoop');
+const btnReset = document.getElementById('btnReset');
+const btnFull = document.getElementById('btnFull');
+
+/* 背景星空 */
+for (let i = 0; i < 70; i++) {
+  const s = document.createElement('div');
+  s.className = 'bg-star';
+  const sz = 2 + Math.random() * 4;
+  s.style.width = s.style.height = sz + 'px';
+  s.style.left = Math.random() * 100 + '%';
+  s.style.top = Math.random() * 100 + '%';
+  s.style.animationDelay = Math.random() * 2 + 's';
+  game.appendChild(s);
+}
+
+/* ================= 音频 ================= */
+let audioCtx = null;
+let act3Tone = null;
+let fullPlaying = false;
+let fullLyricTimer = null;
+
+function initAudio() {
+  if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  if (audioCtx.state === 'suspended') audioCtx.resume();
+}
+
+function playTone(freq, start = 0, dur = 0.35, vol = 0.18) {
+  if (!audioCtx) initAudio();
+  if (!audioCtx) return;
+  const t0 = audioCtx.currentTime + start;
+  const osc = audioCtx.createOscillator();
+  const gain = audioCtx.createGain();
+  osc.type = 'triangle';
+  osc.frequency.value = freq;
+  gain.gain.setValueAtTime(0.0001, t0);
+  gain.gain.exponentialRampToValueAtTime(Math.max(0.0002, vol), t0 + 0.02);
+  gain.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+  osc.connect(gain);
+  gain.connect(audioCtx.destination);
+  osc.start(t0);
+  osc.stop(t0 + dur + 0.05);
+}
+
+function playPhrase(notes) {
+  notes.forEach(([f, t, d]) => playTone(f, t, d || 0.36, 0.18));
+}
+
+const N = {
+  C5: 523.25, D5: 587.33, E5: 659.25, F5: 698.46,
+  G5: 783.99, A5: 880.00, B5: 987.77,
+  C6: 1046.5, D6: 1174.66, E6: 1318.51
+};
+
+function playTwinklePart1() {
+  playPhrase([
+    [N.C5, 0], [N.C5, .38], [N.G5, .76], [N.G5, 1.14],
+    [N.A5, 1.52], [N.A5, 1.90], [N.G5, 2.28, .72]
+  ]);
+}
+function playTwinklePart2() {
+  playPhrase([
+    [N.F5, 0], [N.F5, .38], [N.E5, .76], [N.E5, 1.14],
+    [N.D5, 1.52], [N.D5, 1.90], [N.C5, 2.28, .72]
+  ]);
+}
+
+function buildFullSong() {
+  const lines = [
+    [N.C5, N.C5, N.G5, N.G5, N.A5, N.A5, N.G5],
+    [N.F5, N.F5, N.E5, N.E5, N.D5, N.D5, N.C5],
+    [N.G5, N.G5, N.F5, N.F5, N.E5, N.E5, N.D5],
+    [N.G5, N.G5, N.F5, N.F5, N.E5, N.E5, N.D5],
+    [N.C5, N.C5, N.G5, N.G5, N.A5, N.A5, N.G5],
+    [N.F5, N.F5, N.E5, N.E5, N.D5, N.D5, N.C5]
+  ];
+  let t = 0.05;
+  const step = 0.42, half = 0.84;
+  const seq = [];
+  for (const line of lines) {
+    for (let i = 0; i < 6; i++) {
+      seq.push([line[i], t, step]);
+      t += step;
+    }
+    seq.push([line[6], t, half]);
+    t += half;
+  }
+  return { seq, total: t };
+}
+
+function startAct3Tone() {
+  stopAct3Tone();
+  initAudio();
+  if (!audioCtx) return;
+  const osc = audioCtx.createOscillator();
+  const gain = audioCtx.createGain();
+  osc.type = 'triangle';
+  osc.frequency.value = N.C5;
+  gain.gain.value = 0.01;
+  osc.connect(gain);
+  gain.connect(audioCtx.destination);
+  osc.start();
+  act3Tone = { osc, gain };
+}
+
+function stopAct3Tone() {
+  if (!act3Tone) return;
+  const { osc, gain } = act3Tone;
+  act3Tone = null;
+  try {
+    if (audioCtx) {
+      gain.gain.setTargetAtTime(0.0001, audioCtx.currentTime, 0.04);
+      setTimeout(() => { try { osc.stop(); } catch (e) {} }, 180);
+    } else {
+      osc.stop();
+    }
+  } catch (e) {}
+}
+
+/* ================= 歌词 ================= */
+const ACT_LINES = [
+  'Twinkle, twinkle, little star',
+  'How I wonder what you are!',
+  'Up above the world so high',
+  'Like a diamond in the sky'
+];
+
+function setLyric(text, litCount = 0) {
+  lyricBox.dataset.full = text;
+  lyricBox.innerHTML = '';
+  text.split(' ').forEach((w, i) => {
+    const span = document.createElement('span');
+    span.className = 'word' + (i < litCount ? ' lit' : '');
+    span.textContent = w;
+    lyricBox.appendChild(span);
+  });
+}
+
+function lightWordsUpTo(text, count) {
+  if (lyricBox.dataset.full !== text) setLyric(text, 0);
+  const words = lyricBox.querySelectorAll('.word');
+  words.forEach((w, i) => {
+    if (i < count) w.classList.add('lit');
+    else w.classList.remove('lit');
+  });
+}
+
+/* ================= 工具 ================= */
+let currentAct = 0;
+let actDone = [false, false, false, false];
+let act1Round = 1;
+let act2Round = 1;
+let actTimers = [];
+
+function addTimer(fn, ms) {
+  const id = setTimeout(fn, ms);
+  actTimers.push(id);
+  return id;
+}
+
+function clearAct() {
+  actTimers.forEach(clearTimeout);
+  actTimers = [];
+  stopAct3Tone();
+  actLayer.innerHTML = '';
+  if (fullLyricTimer) {
+    clearInterval(fullLyricTimer);
+    fullLyricTimer = null;
+  }
+}
+
+function burst(x, y, count = 8) {
+  for (let i = 0; i < count; i++) {
+    const sp = document.createElement('div');
+    sp.className = 'spark';
+    sp.textContent = '✨';
+    sp.style.left = x + 'px';
+    sp.style.top = y + 'px';
+    const ang = Math.random() * Math.PI * 2;
+    const dist = 40 + Math.random() * 80;
+    sp.style.setProperty('--dx', Math.cos(ang) * dist + 'px');
+    sp.style.setProperty('--dy', Math.sin(ang) * dist + 'px');
+    game.appendChild(sp);
+    setTimeout(() => sp.remove(), 850);
+  }
+}
+
+function gridPositions() {
+  const xs = [12, 31, 50, 69, 88];
+  const ys = [36, 64];
+  const arr = [];
+  for (const y of ys) {
+    for (const x of xs) {
+      arr.push({
+        x: x + (Math.random() * 4 - 2),
+        y: y + (Math.random() * 4 - 2)
+      });
+    }
+  }
+  return arr;
+}
+
+function createCompleteCard(line) {
+  const card = document.createElement('div');
+  card.className = 'complete-card';
+  card.innerHTML = `
+    <div class="big">✅ 本幕完成！</div>
+    <div class="line">${line}</div>
+    <div class="hint">点击下方“循环本幕/重置本幕”可以再练习，或点击“下一幕”继续。</div>
+  `;
+  actLayer.appendChild(card);
+}
+
+/* ================= 导航 ================= */
+function updateNav() {
+  const all = actDone.every(Boolean);
+  document.getElementById('progress').textContent =
+    `完成进度：1 ${actDone[0] ? '✅' : '⬜'}  2 ${actDone[1] ? '✅' : '⬜'}  3 ${actDone[2] ? '✅' : '⬜'}  4 ${actDone[3] ? '✅' : '⬜'}`;
+
+  btnPrev.disabled = currentAct === 0;
+  btnNext.disabled = currentAct === 3;
+  btnLoop.textContent =
+    currentAct < 2 ? '🔄 循环本幕' :
+    currentAct === 2 ? '🔄 重置本幕' : '🔄 重拼钻石';
+
+  btnFull.disabled = !all || fullPlaying;
+  btnFull.textContent = fullPlaying
+    ? '🎵 播放中...'
+    : (all ? '🎵 播放完整歌曲' : '🔒 完成全部环节后播放完整歌曲');
+}
+
+function setupAct(index) {
+  clearAct();
+  currentAct = index;
+  updateNav();
+
+  const line = ACT_LINES[index];
+
+  if (actDone[index]) {
+    setLyric(line, 999);
+    promptEl.textContent = '本幕已完成 ✅ 点击“循环本幕/重置”可以再练习，或点击下一幕。';
+    if (index === 3) {
+      const wrap = createDiamondWrap(true);
+      actLayer.appendChild(wrap);
+    } else {
+      createCompleteCard(line);
+    }
+    return;
+  }
+
+  if (index === 0) setupAct1();
+  else if (index === 1) setupAct2();
+  else if (index === 2) setupAct3();
+  else setupAct4();
+}
+
+/* ================= 第一幕：Twinkle 点击星星 5 次 ================= */
+function setupAct1() {
+  act1Round = 1;
+  setLyric(ACT_LINES[0], 0);
+  renderAct1Round();
+}
+
+function renderAct1Round() {
+  actLayer.innerHTML = '';
+  const round = act1Round;
+  const line = ACT_LINES[0];
+  const chunks = ['Twinkle,', 'twinkle,', 'little', 'star.', '整句：Twinkle, twinkle, little star'];
+  const litCounts = [1, 2, 3, 4, 4];
+
+  promptEl.textContent = `第 ${round}/5 组：请唱出「${chunks[round - 1]}」，然后点击闪亮的星星！`;
+
+  const positions = gridPositions();
+  const targetIndex = Math.floor(Math.random() * positions.length);
+
+  positions.forEach((pos, i) => {
+    const star = document.createElement('div');
+    star.className = 'star-item ' + (i === targetIndex ? 'pulse' : 'dim');
+    star.textContent = '⭐';
+    star.style.left = pos.x + '%';
+    star.style.top = pos.y + '%';
+
+    star.addEventListener('click', (e) => {
+      initAudio();
+
+      if (i !== targetIndex) {
+        star.classList.remove('wobble');
+        void star.offsetWidth;
+        star.classList.add('wobble');
+        playTone(220, 0, 0.08, 0.04);
+        return;
+      }
+
+      playTone([N.C5, N.C5, N.G5, N.G5, N.A5][round - 1] || N.C5, 0, 0.28, 0.18);
+      lightWordsUpTo(line, litCounts[round - 1]);
+      burst(e.clientX, e.clientY, 10);
+      actLayer.innerHTML = '';
+
+      if (round < 5) {
+        act1Round++;
+        addTimer(renderAct1Round, 450);
+      } else {
+        actDone[0] = true;
+        updateNav();
+        playTwinklePart1();
+        setLyric(line, 4);
+        promptEl.textContent = '本幕完成 ✅ 点击“循环本幕”再来一轮，或进入下一幕。';
+        addTimer(() => {
+          if (currentAct === 0 && actDone[0]) {
+            actLayer.innerHTML = '';
+            createCompleteCard(line);
+          }
+        }, 900);
+      }
+    });
+
+    actLayer.appendChild(star);
+  });
+}
+
+/* ================= 第二幕：How I wonder 带问号星星 5 次 ================= */
+function setupAct2() {
+  act2Round = 1;
+  setLyric(ACT_LINES[1], 0);
+  renderAct2Round();
+}
+
+function renderAct2Round() {
+  actLayer.innerHTML = '';
+  const round = act2Round;
+  const line = ACT_LINES[1];
+  const chunks = ['How', 'I', 'wonder', 'what', 'you are!'];
+  const litCounts = [1, 2, 3, 4, 6];
+
+  promptEl.textContent = `第 ${round}/5 组：请唱出「${chunks[round - 1]}」，点击带问号的闪亮星星！`;
+
+  const positions = gridPositions();
+  const targetIndex = Math.floor(Math.random() * positions.length);
+
+  positions.forEach((pos, i) => {
+    const star = document.createElement('div');
+    star.className = 'star-item ' + (i === targetIndex ? 'pulse' : 'dim');
+    star.innerHTML = '<span>⭐</span><span class="qmark">❓</span>';
+    star.style.left = pos.x + '%';
+    star.style.top = pos.y + '%';
+
+    star.addEventListener('click', (e) => {
+      initAudio();
+
+      if (i !== targetIndex) {
+        star.classList.remove('wobble');
+        void star.offsetWidth;
+        star.classList.add('wobble');
+        playTone(220, 0, 0.08, 0.04);
+        return;
+      }
+
+      playTone([N.F5, N.F5, N.E5, N.E5, N.C5][round - 1] || N.F5, 0, 0.28, 0.18);
+      lightWordsUpTo(line, litCounts[round - 1]);
+      burst(e.clientX, e.clientY, 10);
+      actLayer.innerHTML = '';
+
+      if (round < 5) {
+        act2Round++;
+        addTimer(renderAct2Round, 450);
+      } else {
+        actDone[1] = true;
+        updateNav();
+        playTwinklePart2();
+        setLyric(line, 6);
+        promptEl.textContent = '本幕完成 ✅ 点击“循环本幕”再来一轮，或进入下一幕。';
+        addTimer(() => {
+          if (currentAct === 1 && actDone[1]) {
+            actLayer.innerHTML = '';
+            createCompleteCard(line);
+          }
+        }, 900);
+      }
+    });
+
+    actLayer.appendChild(star);
+  });
+}
+
+/* ================= 第三幕：上下拖动星星，越高越响 ================= */
+function setupAct3() {
+  actLayer.innerHTML = '';
+  const line = ACT_LINES[2];
+  setLyric(line, 0);
+  promptEl.textContent = '按住星星上下拖动：越高，请唱得越响；越低，越小声！';
+
+  const ground = document.createElement('div');
+  ground.id = 'ground';
+  actLayer.appendChild(ground);
+
+  const star = document.createElement('div');
+  star.id = 'flyStar';
+  star.textContent = '⭐';
+  actLayer.appendChild(star);
+
+  const meter = document.createElement('div');
+  meter.id = 'volMeter';
+  meter.innerHTML = '<div id="volFill"></div>';
+  actLayer.appendChild(meter);
+
+  const label = document.createElement('div');
+  label.id = 'volLabel';
+  label.textContent = '小声';
+  actLayer.appendChild(label);
+
+  const volFill = meter.querySelector('#volFill');
+  const lr = actLayer.getBoundingClientRect();
+  const yMin = lr.height * 0.16;
+  const yMax = lr.height * 0.70;
+
+  let currentY = yMax;
+  let dragging = false;
+  let offsetY = 0;
+
+  star.style.left = '50%';
+  star.style.top = currentY + 'px';
+
+  function update(y, isDragging) {
+    y = Math.max(yMin, Math.min(yMax, y));
+    currentY = y;
+    star.style.top = y + 'px';
+
+    const ratio = (yMax - y) / (yMax - yMin);
+    const lit = Math.round(ratio * 6);
+    lightWordsUpTo(line, lit);
+
+    const vol = 0.02 + ratio * 0.38;
+    if (act3Tone && isDragging && audioCtx) {
+      act3Tone.gain.gain.setTargetAtTime(vol, audioCtx.currentTime, 0.02);
+    }
+
+    const pct = Math.round(ratio * 100);
+    volFill.style.width = (5 + pct * 0.95) + '%';
+    label.textContent =
+      ratio < 0.2 ? '很小声 🤫' :
+      ratio < 0.45 ? '小声' :
+      ratio < 0.72 ? '大声' : '最响 📣';
+
+    star.style.transform = `translate(-50%,-50%) scale(${0.85 + ratio * 0.45})`;
+
+    if (ratio >= 0.92 && !actDone[2]) {
+      actDone[2] = true;
+      updateNav();
+      promptEl.textContent = '本幕完成 ✅ 星星飞到最高啦！可以进入下一幕，或循环练习。';
+      burst(window.innerWidth / 2, lr.top + y, 14);
+    }
+  }
+
+  update(yMax, false);
+
+  star.addEventListener('pointerdown', (e) => {
+    dragging = true;
+    initAudio();
+    star.setPointerCapture(e.pointerId);
+    const rect = actLayer.getBoundingClientRect();
+    offsetY = e.clientY - (rect.top + currentY);
+    startAct3Tone();
+    const ratio = (yMax - currentY) / (yMax - yMin);
+    if (act3Tone) act3Tone.gain.gain.value = 0.02 + ratio * 0.38;
+  });
+
+  star.addEventListener('pointermove', (e) => {
+    if (!dragging) return;
+    const rect = actLayer.getBoundingClientRect();
+    const y = e.clientY - rect.top - offsetY;
+    update(y, true);
+  });
+
+  function endDrag() {
+    if (!dragging) return;
+    dragging = false;
+    stopAct3Tone();
+  }
+
+  star.addEventListener('pointerup', endDrag);
+  star.addEventListener('pointercancel', endDrag);
+}
+
+/* ================= 第四幕：瘦长钻石拼图 ================= */
+const FACETS = [
+  { id: 'crownL', points: '42,20 80,20 60,82 10,82', color: '#bdefff' },
+  { id: 'crownR', points: '80,20 118,20 150,82 100,82', color: '#a5e6ff' },
+  { id: 'crownC', points: '80,20 60,82 100,82', color: '#d8f7ff' },
+  { id: 'pavL', points: '10,82 60,82 80,248', color: '#8edcff' },
+  { id: 'pavC', points: '60,82 100,82 80,248', color: '#c4f2ff' },
+  { id: 'pavR', points: '100,82 150,82 80,248', color: '#7ad3ff' }
+];
+
+function bboxOf(pointsStr) {
+  const pts = pointsStr.trim().split(/\s+/).map(p => p.split(',').map(Number));
+  let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+  for (const [x, y] of pts) {
+    minX = Math.min(minX, x); maxX = Math.max(maxX, x);
+    minY = Math.min(minY, y); maxY = Math.max(maxY, y);
+  }
+  return { minX, minY, maxX, maxY, w: maxX - minX, h: maxY - minY };
+}
+
+function createDiamondWrap(completed) {
+  const wrap = document.createElement('div');
+  wrap.className = 'diamond-wrap' + (completed ? ' complete' : '');
+
+  const slots = FACETS.map(f => `
+    <polygon class="slot${completed ? ' placed' : ''}"
+      data-id="${f.id}"
+      points="${f.points}"
+      fill="${completed ? f.color : 'rgba(255,255,255,0.06)'}"
+      stroke="rgba(255,255,255,${completed ? '1' : '.3'})"
+      stroke-width="${completed ? '2' : '1.5'}"
+      ${completed ? '' : 'stroke-dasharray="4 4"'}
+    />
+  `).join('');
+
+  wrap.innerHTML = `
+    <svg class="diamond-svg" viewBox="0 0 160 260" aria-hidden="true">
+      ${slots}
+      <polygon class="diamond-outline" points="42,20 118,20 150,82 80,248 10,82" />
+    </svg>
+  `;
+  return wrap;
+}
+
+function setupAct4() {
+  actLayer.innerHTML = '';
+  const line = ACT_LINES[3];
+  setLyric(line, 0);
+  promptEl.textContent = '把亮晶晶的碎片拖到虚线切面里，拼出瘦长钻石！';
+
+  const wrap = createDiamondWrap(false);
+  actLayer.appendChild(wrap);
+  addTimer(() => setupDiamondPieces(wrap), 30);
+}
+
+function setupDiamondPieces(wrap) {
+  const svg = wrap.querySelector('.diamond-svg');
+  const slotMap = {};
+  wrap.querySelectorAll('.slot').forEach(s => { slotMap[s.dataset.id] = s; });
+
+  const lr = actLayer.getBoundingClientRect();
+  const sr = svg.getBoundingClientRect();
+  const scale = sr.width / 160;
+  const scatter = [
+    { x: .10, y: .42 }, { x: .78, y: .42 },
+    { x: .16, y: .68 }, { x: .70, y: .68 },
+    { x: .34, y: .78 }, { x: .56, y: .78 }
+  ];
+
+  let placed = 0;
+
+  FACETS.forEach((f, idx) => {
+    const bbox = bboxOf(f.points);
+    const pad = 4;
+    const vbW = bbox.w + pad * 2;
+    const vbH = bbox.h + pad * 2;
+
+    const piece = document.createElement('div');
+    piece.className = 'diamond-piece';
+    piece.style.width = (vbW * scale) + 'px';
+    piece.style.height = (vbH * scale) + 'px';
+    piece.innerHTML = `
+      <svg viewBox="${bbox.minX - pad} ${bbox.minY - pad} ${vbW} ${vbH}">
+        <polygon points="${f.points}" fill="${f.color}" stroke="#ffffff"
+          stroke-width="3" stroke-linejoin="round"/>
+      </svg>
+    `;
+
+    const sc = scatter[idx] || { x: .5, y: .5 };
+    piece.style.left = (lr.width * sc.x - (vbW * scale) / 2) + 'px';
+    piece.style.top = (lr.height * sc.y - (vbH * scale) / 2) + 'px';
+    actLayer.appendChild(piece);
+
+    let dragging = false;
+    let offsetX = 0, offsetY = 0;
+
+    piece.addEventListener('pointerdown', (e) => {
+      initAudio();
+      dragging = true;
+      piece.setPointerCapture(e.pointerId);
+      const pr = piece.getBoundingClientRect();
+      offsetX = e.clientX - pr.left;
+      offsetY = e.clientY - pr.top;
+      piece.style.zIndex = 80;
+    });
+
+    piece.addEventListener('pointermove', (e) => {
+      if (!dragging) return;
+      const lr2 = actLayer.getBoundingClientRect();
+      piece.style.left = (e.clientX - lr2.left - offsetX) + 'px';
+      piece.style.top = (e.clientY - lr2.top - offsetY) + 'px';
+    });
+
+    piece.addEventListener('pointerup', () => {
+      if (!dragging) return;
+      dragging = false;
+      piece.style.zIndex = 20;
+
+      const pr = piece.getBoundingClientRect();
+      const pcx = pr.left + pr.width / 2;
+      const pcy = pr.top + pr.height / 2;
+
+      const sr2 = svg.getBoundingClientRect();
+      const cx = sr2.left + ((bbox.minX + bbox.maxX) / 2 / 160) * sr2.width;
+      const cy = sr2.top + ((bbox.minY + bbox.maxY) / 2 / 260) * sr2.height;
+      const dist = Math.hypot(pcx - cx, pcy - cy);
+
+      if (dist < 95) {
+        piece.remove();
+        const slot = slotMap[f.id];
+        if (slot) {
+          slot.classList.add('placed');
+          slot.style.fill = f.color;
+          slot.style.stroke = '#fff';
+          slot.style.strokeDasharray = 'none';
+        }
+
+        placed++;
+        playTone([N.E5, N.G5, N.A5, N.C6, N.D6, N.E6][placed - 1] || N.C6, 0, 0.32, 0.18);
+        burst(pcx, pcy, 8);
+
+        const lit = Math.ceil(placed / FACETS.length * 6);
+        lightWordsUpTo(ACT_LINES[3], lit);
+        promptEl.textContent = `已拼好 ${placed}/6 块，继续把碎片拖到虚线切面里！`;
+
+        if (placed === FACETS.length) {
+          wrap.classList.add('complete');
+          actDone[3] = true;
+          updateNav();
+          playPhrase([[N.C5, 0], [N.E5, .18], [N.G5, .36], [N.C6, .56, .8]]);
+          burst(sr2.left + sr2.width / 2, sr2.top + sr2.height / 2, 24);
+          setLyric(ACT_LINES[3], 6);
+          promptEl.textContent = actDone.every(Boolean)
+            ? '所有环节完成！点击下方“播放完整歌曲”吧！'
+            : '钻石拼好了！还有前面环节没完成，完成后可播放完整歌曲。';
+        }
+      }
+    });
+
+    piece.addEventListener('pointercancel', () => {
+      dragging = false;
+      piece.style.zIndex = 20;
+    });
+  });
+}
+
+/* ================= 完整歌曲 ================= */
+function playFullSongAndAnimate() {
+  if (fullPlaying) return;
+  initAudio();
+
+  const { seq, total } = buildFullSong();
+  seq.forEach(([f, t, d]) => playTone(f, t, d, 0.18));
+
+  fullPlaying = true;
+  updateNav();
+  promptEl.textContent = '🎵 完整歌曲播放中：Twinkle Twinkle Little Star';
+
+  const fullText =
+    'Twinkle, twinkle, little star. How I wonder what you are! ' +
+    'Up above the world so high. Like a diamond in the sky. ' +
+    'Twinkle, twinkle, little star. How I wonder what you are!';
+  setLyric(fullText, 0);
+
+  const words = lyricBox.querySelectorAll('.word');
+  let wi = 0;
+  const per = Math.max(120, total * 1000 / (words.length + 2));
+  if (fullLyricTimer) clearInterval(fullLyricTimer);
+  fullLyricTimer = setInterval(() => {
+    wi++;
+    if (wi <= words.length) words[wi - 1].classList.add('lit');
+    else clearInterval(fullLyricTimer);
+  }, per);
+
+  setTimeout(() => {
+    fullPlaying = false;
+    updateNav();
+    promptEl.textContent = '完整歌曲播放完毕！可以再唱一遍或循环练习。';
+  }, total * 1000 + 300);
+}
+
+/* ================= 按钮事件 ================= */
+btnPrev.addEventListener('click', () => {
+  if (currentAct > 0) setupAct(currentAct - 1);
+});
+
+btnNext.addEventListener('click', () => {
+  if (currentAct < 3) setupAct(currentAct + 1);
+});
+
+btnLoop.addEventListener('click', () => {
+  actDone[currentAct] = false;
+  if (currentAct === 0) act1Round = 1;
+  if (currentAct === 1) act2Round = 1;
+  setupAct(currentAct);
+});
+
+btnReset.addEventListener('click', () => {
+  actDone = [false, false, false, false];
+  act1Round = 1;
+  act2Round = 1;
+  fullPlaying = false;
+  setupAct(0);
+});
+
+btnFull.addEventListener('click', () => {
+  if (btnFull.disabled) return;
+  playFullSongAndAnimate();
+});
+
+document.addEventListener('pointerdown', () => initAudio(), { once: true });
+
+/* 启动 */
+window.addEventListener('load', () => setupAct(0));
+</script>
+</body>
+</html>
